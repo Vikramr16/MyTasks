@@ -180,6 +180,8 @@ svg {
     scrollbar-width: none;
     padding: 2px 1px 7px;
     margin: 0 0 18px;
+    background: transparent;
+    -webkit-tap-highlight-color: transparent;
 }
 
 .filter-tabs::-webkit-scrollbar {
@@ -194,6 +196,7 @@ svg {
     color: var(--muted);
     font-size: 12px;
     font-weight: 700;
+    -webkit-tap-highlight-color: transparent;
     transition: background var(--ease), color var(--ease), transform var(--ease);
 }
 
@@ -203,9 +206,9 @@ svg {
 }
 
 .filter-btn.active {
-    color: #fff;
+    color: #ffffff;
     background: var(--primary);
-    /* box-shadow: 0 6px 16px rgba(101, 88, 232, .22); */
+    box-shadow: none;
 }
 
 .task-results {
