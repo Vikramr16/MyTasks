@@ -1,0 +1,174 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+
+  <meta name="theme-color" content="#f7f8fc">
+  <meta name="description" content="A simple offline-first personal task manager">
+
+  <title>My Tasks</title>
+
+  <link rel="manifest" href="manifest.json">
+  <link rel="stylesheet" href="style.css">
+
+  <script src="database.js" defer></script>
+  <script src="app.js" defer></script>
+</head>
+
+<body>
+
+  <div class="app-container">
+
+    <!-- TASK FILTERS & LIST -->
+    <section class="task-section">
+
+      <div class="section-heading">
+        <div class="heading-left">
+          <h2>My Tasks</h2>
+          <span class="task-count" id="taskCount">0 tasks</span>
+        </div>
+
+        <button class="theme-btn" id="themeToggle" type="button"
+                aria-label="Switch to dark theme" title="Toggle theme">
+          <svg viewBox="0 0 24 24" aria-hidden="true">
+            <path d="M12 3a9 9 0 1 0 9 9c0-.46-.04-.92-.1-1.36a5.389 5.389 0 0 1-4.4 2.26 5.403 5.403 0 0 1-3.14-9.8c-.44-.06-.9-.1-1.36-.1z"/>
+          </svg>
+        </button>
+      </div>
+
+      <nav class="filter-tabs" aria-label="Task filters">
+        <button class="filter-btn active" type="button" data-filter="all">
+          All
+        </button>
+
+        <button class="filter-btn" type="button" data-filter="today">
+          Today
+        </button>
+
+        <button class="filter-btn" type="button" data-filter="upcoming">
+          Upcoming
+        </button>
+
+        <button class="filter-btn" type="button" data-filter="completed">
+          Completed
+        </button>
+      </nav>
+
+      <!-- TASK LIST -->
+      <div class="task-results" id="taskResults">
+        <div class="task-list" id="taskList" aria-live="polite"></div>
+
+        <!-- Empty state shares one results region with the task list -->
+        <div class="empty-state" id="emptyState" hidden>
+          <div class="empty-icon" aria-hidden="true">
+            <svg viewBox="0 0 24 24">
+              <path d="M19 3H5c-1.1 0-2 .9-2 2v14c0 1.1.9 2 2 2h14c1.1 0 2-.9 2-2V5c0-1.1-.9-2-2-2zm-7 3c1.93 0 3.5 1.57 3.5 3.5S13.93 13 12 13s-3.5-1.57-3.5-3.5S10.07 6 12 6zm7 13H5v-.23c0-.62.28-1.2.76-1.58C7.47 15.82 9.64 15 12 15s4.53.82 6.24 2.19c.48.38.76.97.76 1.58V19z"/>
+            </svg>
+          </div>
+          <h3 id="emptyTitle">Nothing here yet</h3>
+          <p id="emptyMessage">Add your first task and make today count.</p>
+        </div>
+      </div>
+
+    </section>
+
+    <!-- FLOATING ADD BUTTON -->
+    <button class="add-task-btn" id="openAddModal" type="button"
+            aria-label="Add new task" title="Add new task">
+      <svg viewBox="0 0 24 24" aria-hidden="true">
+        <path d="M19 13h-6v6h-2v-6H5v-2h6V5h2v6h6v2z"/>
+      </svg>
+    </button>
+
+  </div>
+
+  <!-- ADD / EDIT TASK POPUP -->
+  <div class="modal-overlay" id="taskModal">
+
+    <div class="task-modal">
+
+      <div class="modal-header">
+        <h2 id="modalTitle">Add New Task</h2>
+
+        <button class="close-modal-btn" id="closeModal" type="button"
+                aria-label="Close popup" title="Close popup">
+          <svg viewBox="0 0 24 24" aria-hidden="true">
+            <path d="M19 6.41 17.59 5 12 10.59 6.41 5 5 6.41 10.59 12 5 17.59 6.41 19 12 13.41 17.59 19 19 17.59 13.41 12z"/>
+          </svg>
+        </button>
+      </div>
+
+      <form id="taskForm">
+
+        <input type="hidden" id="taskId">
+
+        <div class="form-group">
+          <label for="taskTitle">Task title *</label>
+          <input
+            type="text"
+            id="taskTitle"
+            placeholder="What do you need to do?"
+            maxlength="100"
+            required
+          >
+        </div>
+
+        <div class="form-group">
+          <label for="taskDescription">Description</label>
+          <textarea
+            id="taskDescription"
+            placeholder="Add some details..."
+            rows="3"
+            maxlength="1000"
+          ></textarea>
+        </div>
+
+        <div class="form-row">
+
+          <div class="form-group">
+            <label for="taskDate">Due date</label>
+            <input type="date" id="taskDate">
+          </div>
+
+          <div class="form-group">
+            <label for="taskPriority">Priority</label>
+            <select id="taskPriority">
+              <option value="low">Low</option>
+              <option value="medium" selected>Medium</option>
+              <option value="high">High</option>
+            </select>
+          </div>
+
+        </div>
+
+        <div class="form-group">
+          <label for="taskCategory">Category</label>
+          <select id="taskCategory">
+            <option value="Personal">Personal</option>
+            <option value="Work">Work</option>
+            <option value="Study">Study</option>
+            <option value="Shopping">Shopping</option>
+            <option value="Health">Health</option>
+            <option value="Other">Other</option>
+          </select>
+        </div>
+
+        <div class="modal-actions">
+          <button type="button" class="cancel-btn" id="cancelModal">
+            Cancel
+          </button>
+
+          <button type="submit" class="save-btn" id="saveTaskBtn">
+            Save Task
+          </button>
+        </div>
+
+      </form>
+
+    </div>
+
+  </div>
+
+</body>
+</html>
