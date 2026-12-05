@@ -11,6 +11,7 @@
     // ============================================
 
     const el = {
+        reminderToggle: document.getElementById("reminderToggle"),
         themeToggle: document.getElementById("themeToggle"),
 
         taskCount: document.getElementById("taskCount"),
@@ -48,7 +49,10 @@
 
     let editingTaskId = null;
 
+    let reminderIntervalId = null;
+
     const THEME_KEY = "myTasksTheme";
+    const REMINDER_CHECK_MS = 30 * 60 * 1000;
 
 
     // ============================================
@@ -120,6 +124,8 @@
     // Google Material Symbols / Material Icons paths inlined for offline reliability.
     function icon(name) {
         const paths = {
+            bell: '<path d="M12 22c1.1 0 2-.9 2-2h-4c0 1.1.9 2 2 2zm6-6v-5c0-3.07-1.63-5.64-4.5-6.32V4c0-.83-.67-1.5-1.5-1.5S10.5 3.17 10.5 4v.68C7.64 5.36 6 7.92 6 11v5l-2 2v1h16v-1l-2-2z"/>',
+            bellOff: '<path d="M12 22c1.1 0 2-.9 2-2h-4c0 1.1.9 2 2 2zm6-6v-5c0-3.07-1.64-5.64-4.5-6.32V4c0-.83-.67-1.5-1.5-1.5s-1.5.67-1.5 1.5v.68C8.73 5.06 7.82 5.66 7.14 6.45L4.27 3.58 3 4.85l2.73 2.73C5.27 8.59 5 9.77 5 11v5l-2 2v1h14.73l2 2 1.27-1.27L18 16z"/>',
             moon: '<path d="M12 3a9 9 0 1 0 9 9c0-.46-.04-.92-.1-1.36a5.389 5.389 0 0 1-4.4 2.26 5.403 5.403 0 0 1-3.14-9.8c-.44-.06-.9-.1-1.36-.1z"/>',
             sun: '<path d="M12 7c-2.76 0-5 2.24-5 5s2.24 5 5 5 5-2.24 5-5-2.24-5-5-5zM2 13h2c.55 0 1-.45 1-1s-.45-1-1-1H2c-.55 0-1 .45-1 1s.45 1 1 1zm18 0h2c.55 0 1-.45 1-1s-.45-1-1-1h-2c-.55 0-1 .45-1 1s.45 1 1 1zM11 2v2c0 .55.45 1 1 1s1-.45 1-1V2c0-.55-.45-1-1-1s-1 .45-1 1zm0 18v2c0 .55.45 1 1 1s1-.45 1-1v-2c0-.55-.45-1-1-1s-1 .45-1 1zM5.99 4.58a.996.996 0 0 0-1.41 0 .996.996 0 0 0 0 1.41l1.06 1.06c.39.39 1.03.39 1.41 0s.39-1.03 0-1.41L5.99 4.58zm12.37 12.37a.996.996 0 0 0-1.41 0 .996.996 0 0 0 0 1.41l1.06 1.06c.39.39 1.03.39 1.41 0a.996.996 0 0 0 0-1.41l-1.06-1.06zm1.06-10.96a.996.996 0 0 0 0-1.41.996.996 0 0 0-1.41 0l-1.06 1.06c-.39.39-.39 1.03 0 1.41s1.03.39 1.41 0l1.06-1.06zM7.05 18.36a.996.996 0 0 0 0-1.41.996.996 0 0 0-1.41 0l-1.06 1.06c-.39.39-.39 1.03 0 1.41s1.03.39 1.41 0l1.06-1.06z"/>',
             edit: '<path d="M3 17.25V21h3.75L17.81 9.94l-3.75-3.75L3 17.25zM20.71 7.04a.996.996 0 0 0 0-1.41l-2.34-2.34a.996.996 0 0 0-1.41 0l-1.83 1.83 3.75 3.75 1.83-1.83z"/>',
@@ -130,7 +136,162 @@
 
 
     // ============================================
-    // 6. THEME MANAGEMENT
+    // 6. DUE DATE REMINDER NOTIFICATIONS
+    // ============================================
+
+    function supportsNotifications() {
+        return typeof window !== "undefined" && "Notification" in window;
+    }
+
+
+    function updateReminderButtonUI() {
+        if (!el.reminderToggle) return;
+
+        el.reminderToggle.classList.remove("enabled", "blocked");
+
+        if (!supportsNotifications()) {
+            el.reminderToggle.innerHTML = icon("bellOff");
+            el.reminderToggle.setAttribute("aria-label", "Notifications not supported on this browser");
+            el.reminderToggle.setAttribute("title", "Notifications not supported");
+            return;
+        }
+
+        const permission = Notification.permission;
+
+        if (permission === "granted") {
+            el.reminderToggle.innerHTML = icon("bell");
+            el.reminderToggle.classList.add("enabled");
+            el.reminderToggle.setAttribute("aria-label", "Due date reminders enabled");
+            el.reminderToggle.setAttribute("title", "Due date reminders enabled");
+        } else if (permission === "denied") {
+            el.reminderToggle.innerHTML = icon("bellOff");
+            el.reminderToggle.classList.add("blocked");
+            el.reminderToggle.setAttribute("aria-label", "Notifications blocked in browser settings");
+            el.reminderToggle.setAttribute("title", "Notifications blocked in browser settings");
+        } else {
+            el.reminderToggle.innerHTML = icon("bell");
+            el.reminderToggle.setAttribute("aria-label", "Enable due date reminders");
+            el.reminderToggle.setAttribute("title", "Enable due date reminders");
+        }
+    }
+
+
+    async function requestReminderPermission() {
+        if (!supportsNotifications()) {
+            alert("Notifications are not supported in this browser.");
+            return;
+        }
+
+        if (Notification.permission === "granted") {
+            alert("Due date reminders are already enabled! You'll be notified on a task's due date if it isn't completed.");
+            await checkDueDateReminders();
+            return;
+        }
+
+        if (Notification.permission === "denied") {
+            alert("Notifications are blocked for this site. Please allow Notifications in your browser/site settings.");
+            updateReminderButtonUI();
+            return;
+        }
+
+        try {
+            const result = await Notification.requestPermission();
+            updateReminderButtonUI();
+
+            if (result === "granted") {
+                await showTaskNotification(
+                    "MyTasks Reminders Enabled",
+                    "We'll remind you on a task's due date if it's still pending.",
+                    "mytasks-reminder-enabled"
+                );
+                await checkDueDateReminders();
+            }
+        } catch (error) {
+            console.warn("Notification permission request failed:", error);
+        }
+    }
+
+
+    async function showTaskNotification(title, body, tag) {
+        if (!supportsNotifications() || Notification.permission !== "granted") {
+            return;
+        }
+
+        try {
+            if ("serviceWorker" in navigator) {
+                const registration = await navigator.serviceWorker.getRegistration();
+                if (registration && typeof registration.showNotification === "function") {
+                    await registration.showNotification(title, {
+                        body,
+                        icon: "icons/icon-192.png",
+                        badge: "icons/icon-192.png",
+                        tag,
+                        renotify: false
+                    });
+                    return;
+                }
+            }
+
+            new Notification(title, {
+                body,
+                icon: "icons/icon-192.png",
+                tag
+            });
+        } catch (error) {
+            console.warn("Could not show notification:", error);
+        }
+    }
+
+
+    async function checkDueDateReminders() {
+        if (!supportsNotifications() || Notification.permission !== "granted") {
+            return;
+        }
+
+        const today = getTodayDate();
+        let anyUpdated = false;
+
+        for (const task of tasks) {
+            // Skip completed tasks or tasks without a due date
+            if (task.completed || !task.date) continue;
+
+            // Only remind once per task per day
+            if (task.lastRemindedDate === today) continue;
+
+            if (task.date === today) {
+                await showTaskNotification(
+                    "Last Date Today: " + task.title,
+                    `Today is the last date (${formatDate(task.date)}) to complete "${task.title}".`,
+                    `mytasks-due-${task.id}-${today}`
+                );
+                task.lastRemindedDate = today;
+                anyUpdated = true;
+            } else if (task.date < today) {
+                await showTaskNotification(
+                    "Overdue Task: " + task.title,
+                    `"${task.title}" was due on ${formatDate(task.date)} and is still pending.`,
+                    `mytasks-overdue-${task.id}-${today}`
+                );
+                task.lastRemindedDate = today;
+                anyUpdated = true;
+            }
+
+            if (anyUpdated) {
+                try {
+                    await window.TaskDB.saveTask({
+                        ...task,
+                        lastRemindedDate: today
+                    });
+                } catch (error) {
+                    console.warn("Could not save reminder state:", error);
+                }
+            }
+        }
+    }
+
+
+    // ============================================
+    // 7. THEME MANAGEMENT
     // ============================================
 
     function applyTheme(theme) {
@@ -182,7 +343,7 @@
 
 
     // ============================================
-    // 7. OPEN TASK POPUP
+    // 8. OPEN TASK POPUP
     // ============================================
 
     function openModal(task = null) {
@@ -224,7 +385,7 @@
 
 
     // ============================================
-    // 8. CLOSE TASK POPUP
+    // 9. CLOSE TASK POPUP
     // ============================================
 
     function closeModal() {
@@ -239,7 +400,7 @@
 
 
     // ============================================
-    // 9. SAVE TASK
+    // 10. SAVE TASK
     // ============================================
 
     async function saveTask(event) {
@@ -257,6 +418,9 @@
             ? tasks.find(task => task.id === editingTaskId)
             : null;
 
+        const newDate = el.taskDate.value;
+        const dateChanged = existingTask && existingTask.date !== newDate;
+
         const task = {
             id: editingTaskId || generateId(),
 
@@ -264,7 +428,7 @@
 
             description: el.taskDescription.value.trim(),
 
-            date: el.taskDate.value,
+            date: newDate,
 
             priority: el.taskPriority.value,
 
@@ -273,6 +437,10 @@
             completed: existingTask
                 ? Boolean(existingTask.completed)
                 : false,
+
+            lastRemindedDate: dateChanged
+                ? null
+                : (existingTask ? existingTask.lastRemindedDate || null : null),
 
             createdAt: existingTask
                 ? existingTask.createdAt
@@ -289,6 +457,8 @@
             await window.TaskDB.saveTask(task);
 
             await loadTasks();
+
+            await checkDueDateReminders();
 
             closeModal();
 
@@ -308,7 +478,7 @@
 
 
     // ============================================
-    // 10. LOAD TASKS FROM INDEXEDDB
+    // 11. LOAD TASKS FROM INDEXEDDB
     // ============================================
 
     async function loadTasks() {
@@ -330,7 +500,7 @@
 
 
     // ============================================
-    // 11. FILTER TASKS
+    // 12. FILTER TASKS
     // ============================================
 
     function getFilteredTasks() {
@@ -362,7 +532,7 @@
 
 
     // ============================================
-    // 12. CREATE TASK CARD
+    // 13. CREATE TASK CARD
     // ============================================
 
     function createTaskCard(task) {
@@ -388,9 +558,9 @@
 
         const date = formatDate(task.date);
 
-        const overdue = !task.completed &&
-            task.date &&
-            task.date < getTodayDate();
+        const today = getTodayDate();
+        const dueToday = !task.completed && task.date && task.date === today;
+        const overdue = !task.completed && task.date && task.date < today;
 
         card.innerHTML = `
             <input
@@ -418,6 +588,11 @@
                     <span class="task-badge">${category}</span>
 
                     <span class="task-badge">${escapeHTML(date)}</span>
+
+                    ${dueToday
+                ? `<span class="task-badge priority-medium">Last day today</span>`
+                : ""
+            }
 
                     ${overdue
                 ? `<span class="task-badge priority-high">Overdue</span>`
@@ -452,7 +627,7 @@
 
 
     // ============================================
-    // 13. DISPLAY TASKS
+    // 14. DISPLAY TASKS
     // ============================================
 
     function renderTasks() {
@@ -505,7 +680,7 @@
 
 
     // ============================================
-    // 14. CHANGE FILTER
+    // 15. CHANGE FILTER
     // ============================================
 
     function setFilter(filter) {
@@ -532,7 +707,7 @@
 
 
     // ============================================
-    // 15. EDIT TASK
+    // 16. EDIT TASK
     // ============================================
 
     function editTask(id) {
@@ -548,7 +723,7 @@
 
 
     // ============================================
-    // 16. DELETE TASK WITH CONFIRMATION
+    // 17. DELETE TASK WITH CONFIRMATION
     // ============================================
 
     async function deleteTask(id) {
@@ -576,7 +751,7 @@
 
 
     // ============================================
-    // 17. COMPLETE / PENDING TASK
+    // 18. COMPLETE / PENDING TASK
     // ============================================
 
     async function toggleTaskCompletion(id) {
@@ -606,7 +781,7 @@
 
 
     // ============================================
-    // 18. TASK CARD CLICK EVENTS
+    // 19. TASK CARD CLICK EVENTS
     // ============================================
 
     el.taskList.addEventListener("click", event => {
@@ -641,7 +816,7 @@
 
 
     // ============================================
-    // 19. FILTER BUTTON EVENTS
+    // 20. FILTER BUTTON EVENTS
     // ============================================
 
     el.filterButtons.forEach(button => {
@@ -655,7 +830,7 @@
 
 
     // ============================================
-    // 20. ADD TASK BUTTON
+    // 21. ADD TASK BUTTON
     // ============================================
 
     el.openAddModal.addEventListener("click", () => {
@@ -664,14 +839,14 @@
 
 
     // ============================================
-    // 21. FORM SUBMISSION
+    // 22. FORM SUBMISSION
     // ============================================
 
     el.taskForm.addEventListener("submit", saveTask);
 
 
     // ============================================
-    // 22. CLOSE POPUP BUTTONS
+    // 23. CLOSE POPUP BUTTONS
     // ============================================
 
     el.closeModal.addEventListener("click", closeModal);
@@ -701,14 +876,25 @@
 
 
     // ============================================
-    // 23. THEME BUTTON
+    // 24. REMINDER & THEME BUTTONS
     // ============================================
+
+    if (el.reminderToggle) {
+        el.reminderToggle.addEventListener("click", requestReminderPermission);
+    }
 
     el.themeToggle.addEventListener("click", toggleTheme);
 
+    document.addEventListener("visibilitychange", () => {
+        if (document.visibilityState === "visible") {
+            updateReminderButtonUI();
+            checkDueDateReminders();
+        }
+    });
+
 
     // ============================================
-    // 24. APPLICATION INITIALIZATION
+    // 25. APPLICATION INITIALIZATION
     // ============================================
 
     async function initializeApp() {
@@ -716,6 +902,8 @@
         try {
 
             loadTheme();
+
+            updateReminderButtonUI();
 
             // Open IndexedDB.
             await window.TaskDB.openDatabase();
@@ -725,6 +913,15 @@
 
             // Set default filter.
             setFilter("all");
+
+            // Check due-date reminders for today/overdue incomplete tasks.
+            await checkDueDateReminders();
+
+            if (!reminderIntervalId) {
+                reminderIntervalId = setInterval(() => {
+                    checkDueDateReminders();
+                }, REMINDER_CHECK_MS);
+            }
 
             console.log("MyTasks initialized successfully!");
 
@@ -741,7 +938,7 @@
 
 
     // ============================================
-    // 25. START APPLICATION
+    // 26. START APPLICATION
     // ============================================
 
     initializeApp();
