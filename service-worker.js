@@ -1,4 +1,4 @@
-const CACHE_NAME = "mytasks-v5";
+const CACHE_NAME = "mytasks-v6";
 
 const FILES_TO_CACHE = [
     "./",
@@ -28,6 +28,24 @@ self.addEventListener("activate", (event) => {
                     .map((name) => caches.delete(name))
             );
         }).then(() => self.clients.claim())
+    );
+});
+
+// Open or focus app when a reminder notification is tapped
+self.addEventListener("notificationclick", (event) => {
+    event.notification.close();
+
+    event.waitUntil(
+        clients.matchAll({ type: "window", includeUncontrolled: true }).then((clientList) => {
+            for (const client of clientList) {
+                if ("focus" in client) {
+                    return client.focus();
+                }
+            }
+            if (clients.openWindow) {
+                return clients.openWindow("./index.html");
+            }
+        })
     );
 });
 
