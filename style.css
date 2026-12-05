@@ -205,7 +205,7 @@ svg {
 .filter-btn.active {
     color: #fff;
     background: var(--primary);
-    box-shadow: 0 6px 16px rgba(101, 88, 232, .22);
+    /* box-shadow: 0 6px 16px rgba(101, 88, 232, .22); */
 }
 
 .task-results {
