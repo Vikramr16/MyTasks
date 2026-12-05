@@ -1,33 +1,20 @@
-/* ============================================
-   MYTASKS - COMPLETE APPLICATION
-   HTML + CSS + JavaScript + IndexedDB
-============================================ */
-
 (() => {
     "use strict";
-
-    // ============================================
-    // 1. DOM ELEMENTS
-    // ============================================
 
     const el = {
         reminderToggle: document.getElementById("reminderToggle"),
         themeToggle: document.getElementById("themeToggle"),
-
         taskCount: document.getElementById("taskCount"),
         taskList: document.getElementById("taskList"),
         emptyState: document.getElementById("emptyState"),
         emptyTitle: document.getElementById("emptyTitle"),
         emptyMessage: document.getElementById("emptyMessage"),
-
         filterButtons: document.querySelectorAll(".filter-btn"),
-
         openAddModal: document.getElementById("openAddModal"),
         taskModal: document.getElementById("taskModal"),
         modalTitle: document.getElementById("modalTitle"),
         closeModal: document.getElementById("closeModal"),
         cancelModal: document.getElementById("cancelModal"),
-
         taskForm: document.getElementById("taskForm"),
         taskId: document.getElementById("taskId"),
         taskTitle: document.getElementById("taskTitle"),
@@ -38,56 +25,33 @@
         saveTaskBtn: document.getElementById("saveTaskBtn")
     };
 
-
-    // ============================================
-    // 2. APPLICATION STATE
-    // ============================================
-
     let tasks = [];
-
     let currentFilter = "all";
-
     let editingTaskId = null;
-
     let reminderIntervalId = null;
 
     const THEME_KEY = "myTasksTheme";
+    const REMINDER_ENABLED_KEY = "myTasksRemindersEnabled";
     const REMINDER_CHECK_MS = 30 * 60 * 1000;
 
-
-    // ============================================
-    // 3. DATABASE CHECK
-    // ============================================
-
     if (!window.TaskDB) {
-        console.error("TaskDB not found. Check database.js loading order.");
+        console.error("TaskDB not found.");
         alert("Database could not be loaded. Please refresh the page.");
         return;
     }
 
-
-    // ============================================
-    // 4. DATE UTILITIES
-    // ============================================
-
     function getTodayDate() {
         const today = new Date();
-
         const year = today.getFullYear();
         const month = String(today.getMonth() + 1).padStart(2, "0");
         const day = String(today.getDate()).padStart(2, "0");
-
         return `${year}-${month}-${day}`;
     }
 
-
     function formatDate(dateString) {
         if (!dateString) return "No due date";
-
         const date = new Date(dateString + "T00:00:00");
-
         if (isNaN(date.getTime())) return "Invalid date";
-
         return date.toLocaleDateString("en-IN", {
             day: "numeric",
             month: "short",
@@ -95,20 +59,12 @@
         });
     }
 
-
     function generateId() {
         if (window.crypto && window.crypto.randomUUID) {
             return window.crypto.randomUUID();
         }
-
-        return Date.now().toString(36) +
-            Math.random().toString(36).substring(2);
+        return Date.now().toString(36) + Math.random().toString(36).substring(2);
     }
-
-
-    // ============================================
-    // 5. HTML SECURITY & INLINE MATERIAL ICONS
-    // ============================================
 
     function escapeHTML(value) {
         return String(value ?? "").replace(/[&<>"']/g, char => ({
@@ -120,8 +76,6 @@
         })[char]);
     }
 
-
-    // Google Material Symbols / Material Icons paths inlined for offline reliability.
     function icon(name) {
         const paths = {
             bell: '<path d="M12 22c1.1 0 2-.9 2-2h-4c0 1.1.9 2 2 2zm6-6v-5c0-3.07-1.63-5.64-4.5-6.32V4c0-.83-.67-1.5-1.5-1.5S10.5 3.17 10.5 4v.68C7.64 5.36 6 7.92 6 11v5l-2 2v1h16v-1l-2-2z"/>',
@@ -134,15 +88,29 @@
         return `<svg viewBox="0 0 24 24" aria-hidden="true">${paths[name] || ""}</svg>`;
     }
 
-
-    // ============================================
-    // 6. DUE DATE REMINDER NOTIFICATIONS
-    // ============================================
-
     function supportsNotifications() {
         return typeof window !== "undefined" && "Notification" in window;
     }
 
+    function isReminderEnabled() {
+        if (!supportsNotifications() || Notification.permission !== "granted") {
+            return false;
+        }
+        try {
+            const saved = localStorage.getItem(REMINDER_ENABLED_KEY);
+            return saved === null ? true : saved === "true";
+        } catch (error) {
+            return true;
+        }
+    }
+
+    function setReminderEnabled(enabled) {
+        try {
+            localStorage.setItem(REMINDER_ENABLED_KEY, String(Boolean(enabled)));
+        } catch (error) {
+            console.warn("Could not save reminder preference:", error);
+        }
+    }
 
     function updateReminderButtonUI() {
         if (!el.reminderToggle) return;
@@ -158,33 +126,26 @@
 
         const permission = Notification.permission;
 
-        if (permission === "granted") {
-            el.reminderToggle.innerHTML = icon("bell");
-            el.reminderToggle.classList.add("enabled");
-            el.reminderToggle.setAttribute("aria-label", "Due date reminders enabled");
-            el.reminderToggle.setAttribute("title", "Due date reminders enabled");
-        } else if (permission === "denied") {
+        if (permission === "denied") {
             el.reminderToggle.innerHTML = icon("bellOff");
             el.reminderToggle.classList.add("blocked");
             el.reminderToggle.setAttribute("aria-label", "Notifications blocked in browser settings");
             el.reminderToggle.setAttribute("title", "Notifications blocked in browser settings");
-        } else {
+        } else if (permission === "granted" && isReminderEnabled()) {
             el.reminderToggle.innerHTML = icon("bell");
-            el.reminderToggle.setAttribute("aria-label", "Enable due date reminders");
-            el.reminderToggle.setAttribute("title", "Enable due date reminders");
+            el.reminderToggle.classList.add("enabled");
+            el.reminderToggle.setAttribute("aria-label", "Due date reminders enabled. Tap to disable");
+            el.reminderToggle.setAttribute("title", "Reminders ON (tap to disable)");
+        } else {
+            el.reminderToggle.innerHTML = icon("bellOff");
+            el.reminderToggle.setAttribute("aria-label", "Due date reminders disabled. Tap to enable");
+            el.reminderToggle.setAttribute("title", "Reminders OFF (tap to enable)");
         }
     }
-
 
     async function requestReminderPermission() {
         if (!supportsNotifications()) {
             alert("Notifications are not supported in this browser.");
-            return;
-        }
-
-        if (Notification.permission === "granted") {
-            alert("Due date reminders are already enabled! You'll be notified on a task's due date if it isn't completed.");
-            await checkDueDateReminders();
             return;
         }
 
@@ -194,28 +155,46 @@
             return;
         }
 
-        try {
-            const result = await Notification.requestPermission();
+        if (Notification.permission === "granted") {
+            const nextState = !isReminderEnabled();
+            setReminderEnabled(nextState);
             updateReminderButtonUI();
 
-            if (result === "granted") {
+            if (nextState) {
                 await showTaskNotification(
                     "MyTasks Reminders Enabled",
                     "We'll remind you on a task's due date if it's still pending.",
                     "mytasks-reminder-enabled"
                 );
                 await checkDueDateReminders();
+            } else {
+                alert("Due date reminders disabled in MyTasks. Tap the bell again to re-enable.");
+            }
+            return;
+        }
+
+        try {
+            const result = await Notification.requestPermission();
+            if (result === "granted") {
+                setReminderEnabled(true);
+                updateReminderButtonUI();
+                await showTaskNotification(
+                    "MyTasks Reminders Enabled",
+                    "We'll remind you on a task's due date if it's still pending.",
+                    "mytasks-reminder-enabled"
+                );
+                await checkDueDateReminders();
+            } else {
+                setReminderEnabled(false);
+                updateReminderButtonUI();
             }
         } catch (error) {
             console.warn("Notification permission request failed:", error);
         }
     }
 
-
     async function showTaskNotification(title, body, tag) {
-        if (!supportsNotifications() || Notification.permission !== "granted") {
-            return;
-        }
+        if (!isReminderEnabled()) return;
 
         try {
             if ("serviceWorker" in navigator) {
@@ -242,20 +221,14 @@
         }
     }
 
-
     async function checkDueDateReminders() {
-        if (!supportsNotifications() || Notification.permission !== "granted") {
-            return;
-        }
+        if (!isReminderEnabled()) return;
 
         const today = getTodayDate();
         let anyUpdated = false;
 
         for (const task of tasks) {
-            // Skip completed tasks or tasks without a due date
             if (task.completed || !task.date) continue;
-
-            // Only remind once per task per day
             if (task.lastRemindedDate === today) continue;
 
             if (task.date === today) {
@@ -289,51 +262,35 @@
         }
     }
 
-
-    // ============================================
-    // 7. THEME MANAGEMENT
-    // ============================================
-
     function applyTheme(theme) {
         const isDark = theme === "dark";
-
         document.body.classList.toggle("dark", isDark);
-
         el.themeToggle.innerHTML = icon(isDark ? "sun" : "moon");
-
         el.themeToggle.setAttribute(
             "aria-label",
             isDark ? "Switch to light theme" : "Switch to dark theme"
         );
 
         const meta = document.querySelector('meta[name="theme-color"]');
-
         if (meta) {
             meta.content = isDark ? "#11131d" : "#f7f8fc";
         }
     }
 
-
     function loadTheme() {
         let savedTheme = "light";
-
         try {
             savedTheme = localStorage.getItem(THEME_KEY) || "light";
         } catch (error) {
             console.warn("Theme preference unavailable:", error);
         }
-
         applyTheme(savedTheme);
     }
 
-
     function toggleTheme() {
         const isDark = document.body.classList.contains("dark");
-
         const newTheme = isDark ? "light" : "dark";
-
         applyTheme(newTheme);
-
         try {
             localStorage.setItem(THEME_KEY, newTheme);
         } catch (error) {
@@ -341,73 +298,45 @@
         }
     }
 
-
-    // ============================================
-    // 8. OPEN TASK POPUP
-    // ============================================
-
     function openModal(task = null) {
         editingTaskId = task ? task.id : null;
-
         el.taskForm.reset();
 
         if (task) {
             el.modalTitle.textContent = "Edit Task";
-
             el.taskId.value = task.id;
             el.taskTitle.value = task.title;
             el.taskDescription.value = task.description || "";
             el.taskDate.value = task.date || "";
             el.taskPriority.value = task.priority || "medium";
             el.taskCategory.value = task.category || "Personal";
-
             el.saveTaskBtn.textContent = "Update Task";
-
         } else {
             el.modalTitle.textContent = "Add New Task";
-
             el.taskId.value = "";
-
             el.taskPriority.value = "medium";
             el.taskCategory.value = "Personal";
-
             el.saveTaskBtn.textContent = "Save Task";
         }
 
         el.taskModal.classList.add("active");
-
         document.body.style.overflow = "hidden";
-
         setTimeout(() => {
             el.taskTitle.focus();
         }, 100);
     }
 
-
-    // ============================================
-    // 9. CLOSE TASK POPUP
-    // ============================================
-
     function closeModal() {
         el.taskModal.classList.remove("active");
-
         document.body.style.overflow = "";
-
         el.taskForm.reset();
-
         editingTaskId = null;
     }
-
-
-    // ============================================
-    // 10. SAVE TASK
-    // ============================================
 
     async function saveTask(event) {
         event.preventDefault();
 
         const title = el.taskTitle.value.trim();
-
         if (!title) {
             alert("Please enter a task title.");
             el.taskTitle.focus();
@@ -423,141 +352,79 @@
 
         const task = {
             id: editingTaskId || generateId(),
-
-            title: title,
-
+            title,
             description: el.taskDescription.value.trim(),
-
             date: newDate,
-
             priority: el.taskPriority.value,
-
             category: el.taskCategory.value,
-
-            completed: existingTask
-                ? Boolean(existingTask.completed)
-                : false,
-
+            completed: existingTask ? Boolean(existingTask.completed) : false,
             lastRemindedDate: dateChanged
                 ? null
                 : (existingTask ? existingTask.lastRemindedDate || null : null),
-
-            createdAt: existingTask
-                ? existingTask.createdAt
-                : new Date().toISOString(),
-
+            createdAt: existingTask ? existingTask.createdAt : new Date().toISOString(),
             updatedAt: new Date().toISOString()
         };
 
         el.saveTaskBtn.disabled = true;
-
         el.saveTaskBtn.textContent = "Saving...";
 
         try {
             await window.TaskDB.saveTask(task);
-
             await loadTasks();
-
             await checkDueDateReminders();
-
             closeModal();
-
         } catch (error) {
             console.error("Task save error:", error);
-
             alert("Unable to save task. Please try again.");
-
         } finally {
             el.saveTaskBtn.disabled = false;
-
-            el.saveTaskBtn.textContent = editingTaskId
-                ? "Update Task"
-                : "Save Task";
+            el.saveTaskBtn.textContent = editingTaskId ? "Update Task" : "Save Task";
         }
     }
-
-
-    // ============================================
-    // 11. LOAD TASKS FROM INDEXEDDB
-    // ============================================
 
     async function loadTasks() {
         try {
             tasks = await window.TaskDB.getAllTasks();
-
             if (!Array.isArray(tasks)) {
                 tasks = [];
             }
-
             renderTasks();
-
         } catch (error) {
             console.error("Database loading error:", error);
-
             alert("Unable to load tasks. Please refresh the application.");
         }
     }
-
-
-    // ============================================
-    // 12. FILTER TASKS
-    // ============================================
 
     function getFilteredTasks() {
         const today = getTodayDate();
 
         switch (currentFilter) {
-
             case "today":
-                return tasks.filter(task =>
-                    !task.completed && task.date === today
-                );
-
+                return tasks.filter(task => !task.completed && task.date === today);
             case "upcoming":
-                return tasks.filter(task =>
-                    !task.completed &&
-                    task.date &&
-                    task.date > today
-                );
-
+                return tasks.filter(task => !task.completed && task.date && task.date > today);
             case "completed":
-                return tasks.filter(task =>
-                    Boolean(task.completed)
-                );
-
+                return tasks.filter(task => Boolean(task.completed));
             default:
                 return [...tasks];
         }
     }
 
-
-    // ============================================
-    // 13. CREATE TASK CARD
-    // ============================================
-
     function createTaskCard(task) {
         const card = document.createElement("div");
-
         card.className = "task-card";
-
         if (task.completed) {
             card.classList.add("completed");
         }
-
         card.dataset.taskId = task.id;
 
         const priority = ["low", "medium", "high"].includes(task.priority)
             ? task.priority
             : "medium";
-
         const title = escapeHTML(task.title);
-
         const description = escapeHTML(task.description);
-
         const category = escapeHTML(task.category);
-
         const date = formatDate(task.date);
-
         const today = getTodayDate();
         const dueToday = !task.completed && task.date && task.date === today;
         const overdue = !task.completed && task.date && task.date < today;
@@ -571,40 +438,20 @@
             >
 
             <div class="task-content">
-
                 <h3 class="task-title">${title}</h3>
-
-                ${description
-                ? `<p class="task-description">${description}</p>`
-                : ""
-            }
-
+                ${description ? `<p class="task-description">${description}</p>` : ""}
                 <div class="task-meta">
-
                     <span class="task-badge priority-${priority}">
                         ${priority.charAt(0).toUpperCase() + priority.slice(1)}
                     </span>
-
                     <span class="task-badge">${category}</span>
-
                     <span class="task-badge">${escapeHTML(date)}</span>
-
-                    ${dueToday
-                ? `<span class="task-badge priority-medium">Last day today</span>`
-                : ""
-            }
-
-                    ${overdue
-                ? `<span class="task-badge priority-high">Overdue</span>`
-                : ""
-            }
-
+                    ${dueToday ? `<span class="task-badge priority-medium">Last day today</span>` : ""}
+                    ${overdue ? `<span class="task-badge priority-high">Overdue</span>` : ""}
                 </div>
-
             </div>
 
             <div class="task-actions">
-
                 <button
                     type="button"
                     class="task-action-btn edit-btn"
@@ -618,32 +465,21 @@
                     aria-label="Delete task"
                     title="Delete task"
                 >${icon("delete")}</button>
-
             </div>
         `;
 
         return card;
     }
 
-
-    // ============================================
-    // 14. DISPLAY TASKS
-    // ============================================
-
     function renderTasks() {
         const filteredTasks = getFilteredTasks();
 
-        // Sort pending tasks first, then due date.
         filteredTasks.sort((a, b) => {
-
             if (Boolean(a.completed) !== Boolean(b.completed)) {
                 return a.completed ? 1 : -1;
             }
-
             if (!a.date) return 1;
-
             if (!b.date) return -1;
-
             return a.date.localeCompare(b.date);
         });
 
@@ -666,218 +502,115 @@
         }
 
         const fragment = document.createDocumentFragment();
-
         filteredTasks.forEach(task => {
             fragment.appendChild(createTaskCard(task));
         });
-
         el.taskList.appendChild(fragment);
 
         el.taskCount.textContent =
-            `${filteredTasks.length} ${filteredTasks.length === 1 ? "task" : "tasks"
-            }`;
+            `${filteredTasks.length} ${filteredTasks.length === 1 ? "task" : "tasks"}`;
     }
 
-
-    // ============================================
-    // 15. CHANGE FILTER
-    // ============================================
-
     function setFilter(filter) {
-        const validFilters = [
-            "all",
-            "today",
-            "upcoming",
-            "completed"
-        ];
-
+        const validFilters = ["all", "today", "upcoming", "completed"];
         if (!validFilters.includes(filter)) return;
 
         currentFilter = filter;
-
         el.filterButtons.forEach(button => {
-            button.classList.toggle(
-                "active",
-                button.dataset.filter === filter
-            );
+            button.classList.toggle("active", button.dataset.filter === filter);
         });
-
         renderTasks();
     }
 
-
-    // ============================================
-    // 16. EDIT TASK
-    // ============================================
-
     function editTask(id) {
         const task = tasks.find(item => item.id === id);
-
         if (!task) {
             alert("Task not found.");
             return;
         }
-
         openModal(task);
     }
 
-
-    // ============================================
-    // 17. DELETE TASK WITH CONFIRMATION
-    // ============================================
-
     async function deleteTask(id) {
         const task = tasks.find(item => item.id === id);
-
         if (!task) return;
 
-        const confirmed = window.confirm(
-            `Are you sure you want to delete "${task.title}"?`
-        );
-
+        const confirmed = window.confirm(`Are you sure you want to delete "${task.title}"?`);
         if (!confirmed) return;
 
         try {
             await window.TaskDB.deleteTask(id);
-
             await loadTasks();
-
         } catch (error) {
             console.error("Delete error:", error);
-
             alert("Unable to delete task.");
         }
     }
 
-
-    // ============================================
-    // 18. COMPLETE / PENDING TASK
-    // ============================================
-
     async function toggleTaskCompletion(id) {
         const task = tasks.find(item => item.id === id);
-
         if (!task) return;
 
         const updatedTask = {
             ...task,
-
             completed: !task.completed,
-
             updatedAt: new Date().toISOString()
         };
 
         try {
             await window.TaskDB.saveTask(updatedTask);
-
             await loadTasks();
-
         } catch (error) {
             console.error("Task update error:", error);
-
             alert("Unable to update task status.");
         }
     }
 
-
-    // ============================================
-    // 19. TASK CARD CLICK EVENTS
-    // ============================================
-
     el.taskList.addEventListener("click", event => {
-
         const card = event.target.closest(".task-card");
-
         if (!card) return;
 
         const id = card.dataset.taskId;
-
         if (event.target.closest(".edit-btn")) {
             editTask(id);
         }
-
         if (event.target.closest(".delete-btn")) {
             deleteTask(id);
         }
     });
 
-
-    // Checkbox event delegation.
     el.taskList.addEventListener("change", event => {
-
         if (!event.target.matches(".task-checkbox")) return;
-
         const card = event.target.closest(".task-card");
-
         if (!card) return;
-
         toggleTaskCompletion(card.dataset.taskId);
     });
 
-
-    // ============================================
-    // 20. FILTER BUTTON EVENTS
-    // ============================================
-
     el.filterButtons.forEach(button => {
-
         button.addEventListener("click", () => {
-
             setFilter(button.dataset.filter);
-
         });
     });
-
-
-    // ============================================
-    // 21. ADD TASK BUTTON
-    // ============================================
 
     el.openAddModal.addEventListener("click", () => {
         openModal();
     });
 
-
-    // ============================================
-    // 22. FORM SUBMISSION
-    // ============================================
-
     el.taskForm.addEventListener("submit", saveTask);
-
-
-    // ============================================
-    // 23. CLOSE POPUP BUTTONS
-    // ============================================
-
     el.closeModal.addEventListener("click", closeModal);
-
     el.cancelModal.addEventListener("click", closeModal);
 
-
-    // Close when clicking outside the popup.
     el.taskModal.addEventListener("click", event => {
-
         if (event.target === el.taskModal) {
             closeModal();
         }
     });
 
-
-    // Close popup using Escape key.
     document.addEventListener("keydown", event => {
-
-        if (
-            event.key === "Escape" &&
-            el.taskModal.classList.contains("active")
-        ) {
+        if (event.key === "Escape" && el.taskModal.classList.contains("active")) {
             closeModal();
         }
     });
-
-
-    // ============================================
-    // 24. REMINDER & THEME BUTTONS
-    // ============================================
 
     if (el.reminderToggle) {
         el.reminderToggle.addEventListener("click", requestReminderPermission);
@@ -892,29 +625,13 @@
         }
     });
 
-
-    // ============================================
-    // 25. APPLICATION INITIALIZATION
-    // ============================================
-
     async function initializeApp() {
-
         try {
-
             loadTheme();
-
             updateReminderButtonUI();
-
-            // Open IndexedDB.
             await window.TaskDB.openDatabase();
-
-            // Load previously saved tasks.
             await loadTasks();
-
-            // Set default filter.
             setFilter("all");
-
-            // Check due-date reminders for today/overdue incomplete tasks.
             await checkDueDateReminders();
 
             if (!reminderIntervalId) {
@@ -922,13 +639,8 @@
                     checkDueDateReminders();
                 }, REMINDER_CHECK_MS);
             }
-
-            console.log("MyTasks initialized successfully!");
-
         } catch (error) {
-
             console.error("MyTasks initialization failed:", error);
-
             alert(
                 "MyTasks could not initialize its database. " +
                 "Please check your browser settings and refresh."
@@ -936,23 +648,14 @@
         }
     }
 
-
-    // ============================================
-    // 26. START APPLICATION
-    // ============================================
-
     initializeApp();
-
 })();
 
-
-// Register Service Worker for offline support
 if ("serviceWorker" in navigator) {
     window.addEventListener("load", () => {
         navigator.serviceWorker
             .register("./service-worker.js")
-            .then(() => console.log("Service Worker registered successfully"))
-            .catch((error) => {
+            .catch(error => {
                 console.error("Service Worker registration failed:", error);
             });
     });
